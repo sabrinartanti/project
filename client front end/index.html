@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard | Filance</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@17/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@17/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/lucide-react@0.311.0/dist/umd/lucide-react.js"></script>
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #F8FAFC; }
+        .progress-bar-bg { background-color: #e5e7eb; border-radius: 9999px; overflow: hidden; height: 8px; }
+        .progress-bar-fill { height: 100%; border-radius: 9999px; transition: width 0.5s ease-in-out; }
+        
+        #ai-chat-widget { position: fixed; bottom: 24px; left: 24px; z-index: 50; }
+        #ai-chat-window {
+            position: fixed; bottom: 90px; left: 24px; width: 350px; height: 450px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1); transition: all 0.3s ease-in-out;
+            transform: translateY(20px) scale(0.95); opacity: 0; visibility: hidden;
+        }
+        #ai-chat-window.open { transform: translateY(0) scale(1); opacity: 1; visibility: visible; }
+        
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinner { animation: spin 1s linear infinite; }
+
+        .briefing-item { transition: all 0.3s ease; }
+        .briefing-item.completed { opacity: 0.5; }
+        .briefing-item.completed p { text-decoration: line-through; }
+
+        #notification-popup {
+            transition: all 0.2s ease-in-out;
+            transform-origin: top right;
+        }
+        .modal-overlay {
+            position: fixed; inset: 0; background-color: rgba(0,0,0,0.5); display: flex;
+            align-items: center; justify-content: center; z-index: 1000; opacity: 0;
+            visibility: hidden; transition: all 0.3s ease;
+        }
+        .modal-overlay.open { opacity: 1; visibility: visible; }
+        .modal-panel {
+            background-color: white; padding: 24px; border-radius: 12px; width: 90%;
+            max-width: 500px; transform: scale(0.95); transition: all 0.3s ease;
+        }
+        .modal-overlay.open .modal-panel { transform: scale(1); }
+        .prose h4 { font-size: 1.125rem; font-weight: 600; margin-top: 1em; margin-bottom: 0.5em; }
+        .prose p, .prose li { margin-top: 0.5em; line-height: 1.6; } .prose ul { padding-left: 1.5rem; list-style-type: disc;}
+
+        /* notification popup style */
+        #notification-popup {
+            position: absolute;
+            top: 64px;
+            right: 24px;
+            width: 360px;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+            display: none;
+            z-index: 60;
+        }
+        #notification-popup.open { display: block; }
+        #notification-popup .notif-header { padding: 12px 16px; border-bottom: 1px solid #f1f1f1; display:flex; justify-content:space-between; align-items:center; }
+        #notification-list { max-height: 320px; overflow-y: auto; }
+
+        .notif-item { padding: 12px 16px; border-bottom: 1px solid #f8f8f8; display:flex; gap:10px; align-items:flex-start; }
+        .notif-item.unread { background: linear-gradient(90deg, rgba(255,235,238,0.9), rgba(255,255,255,0)); border-left: 4px solid #ef4444; }
+        .notif-item.read { background: #fff; border-left: 4px solid transparent; }
+        .notif-title { font-weight: 600; font-size: 14px; color: #111827; }
+        .notif-desc { font-size: 13px; color: #6B7280; margin-top: 4px; }
+        .notif-actions { display:flex; gap:8px; align-items:center; margin-left:auto; }
+
+        /* checkbox style */
+        .notif-checkbox { width: 18px; height: 18px; border-radius: 4px; border: 1px solid #D1D5DB; display:flex; align-items:center; justify-content:center; cursor:pointer; background:white; }
+        .notif-checkbox.checked { background: #ffffff; }
+        .notif-checkbox svg { width: 14px; height: 14px; display: none; }
+        .notif-checkbox.checked svg { display: block; color: #10B981; }
+
+        /* toast (rolling notifications) bottom-right */
+        #notif-toast-container {
+            position: fixed;
+            right: 24px;
+            bottom: 24px;
+            display:flex;
+            flex-direction:column;
+            gap: 10px;
+            z-index: 70;
+        }
+        .notif-toast {
+            min-width: 280px;
+            max-width: 360px;
+            background: white;
+            box-shadow: 0 12px 30px rgba(2,6,23,0.08);
+            border-radius: 10px;
+            padding: 12px 14px;
+            display:flex;
+            gap:10px;
+            align-items:flex-start;
+            transform: translateX(120%);
+            opacity: 0;
+            transition: transform 0.35s cubic-bezier(.2,.9,.2,1), opacity 0.35s;
+            border-left: 4px solid #3B82F6;
+        }
+        .notif-toast.show { transform: translateX(0); opacity: 1; }
+
+        /* small helper */
+        .small-time { font-size: 11px; color: #9CA3AF; margin-top: 6px; }
+
+        /* responsive */
+        @media (max-width: 640px) {
+            #notification-popup { right: 12px; width: calc(100% - 24px); top: 64px; }
+            #notif-toast-container { right: 12px; left: 12px; bottom: 12px; }
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div id="app" class="flex h-screen overflow-hidden">
+        <aside id="sidebar" class="bg-white w-64 flex-shrink-0 flex flex-col border-r">
+            <div class="px-6 h-16 flex items-center justify-between border-b">
+                <h1 class="text-xl font-bold">Filance</h1>
+                <span class="ml-2 bg-black text-white text-xs font-semibold px-2 py-0.5 rounded-full">Freelancer</span>
+            </div>
+            <nav id="sidebar-nav" class="flex-1 overflow-y-auto"></nav>
+        </aside>
+
+        <div id="main-content" class="flex-1 flex flex-col overflow-y-auto">
+            <header class="bg-white/80 backdrop-blur-sm sticky top-0 z-10 border-b">
+                <div class="container mx-auto px-6 flex justify-between items-center h-16">
+                    <div id="greeting-container"><h1 class="text-2xl font-bold">Memuat...</h1></div> 
+                    <div id="header-actions" class="relative flex items-center space-x-4"></div>
+                </div>
+            </header>
+            
+            <main class="flex-1 p-6 space-y-6">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 space-y-6">
+                        <div id="ai-daily-briefing-card" class="bg-white p-6 rounded-lg border"></div>
+                        <div id="project-focus-card" class="bg-white p-6 rounded-lg border"></div>
+                    </div>
+                    <div class="lg:col-span-1 space-y-6">
+                        <div id="financial-target-card" class="bg-white p-6 rounded-lg border"></div>
+                        <div id="ai-opportunity-card" class="bg-white p-6 rounded-lg border">
+                            <div class="flex items-center gap-2">
+                                <span id="search-icon"></span>
+                                <h3 class="text-lg font-bold">Analisis Peluang AI</h3>
+                            </div>
+                            <div id="ai-opportunity-box" class="mt-4">
+                                <p class="text-gray-500 text-sm">Memuat analisis AI...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+    
+    <!-- Notification popup -->
+    <div id="notification-popup" aria-hidden="true">
+        <div class="notif-header">
+            <strong>Notifikasi</strong>
+            <div style="display:flex;gap:8px;align-items:center">
+                <button id="mark-all-read-btn" class="text-sm px-2 py-1 rounded-md bg-green-50 text-green-700 hover:bg-green-100">Tandai semua dibaca</button>
+                <button id="notif-close-btn" class="text-gray-500 text-sm">Tutup</button>
+            </div>
+        </div>
+        <div id="notification-list"></div>
+    </div>
+
+    <!-- Toast container for rolling notifications -->
+    <div id="notif-toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <div id="ai-chat-widget">
+        <button id="ai-chat-toggle" class="bg-blue-600 hover:bg-blue-700 text-white w-16 h-16 rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-110">
+            <span id="chat-icon-container" class="w-8 h-8"></span>
+        </button>
+        <div id="ai-chat-window" class="bg-white rounded-lg border flex flex-col">
+            <div class="p-4 border-b flex items-center gap-3">
+                <span id="chat-header-icon" class="w-6 h-6 text-blue-600"></span>
+                <div><h3 class="font-bold">Asisten AI Filance</h3><p class="text-xs text-gray-500">Online</p></div>
+            </div>
+            <div id="ai-chat-body" class="flex-1 p-4 space-y-4 overflow-y-auto bg-gray-50"></div>
+            <form id="ai-chat-form" class="p-2 border-t">
+                <input type="text" id="ai-chat-input" class="w-full border-gray-200 rounded-md py-2 px-3 text-sm focus:ring-blue-500 focus:border-blue-500" placeholder="Ketik pertanyaan Anda...">
+            </form>
+        </div>
+    </div>
+
+    <div id="ai-strategy-modal" class="modal-overlay">
+        <div class="modal-panel">
+            <div class="flex justify-between items-center mb-4"><h3 class="text-lg font-bold">Strategi Finansial dari AI</h3><button class="close-ai-modal-btn text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button></div>
+            <div id="ai-strategy-content" class="prose max-w-full text-sm"></div>
+        </div>
+    </div>
+    
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const token = localStorage.getItem('filance-token');
+        if (!token) {
+            // jika tidak ada token, redirect ke login
+            window.location.href = 'login.html';
+            return;
+        }
+        
+        const API_BASE_URL = 'http://localhost:5000/api';
+        let dashboardData = null;
+        let lastNotificationsSnapshot = []; // untuk mendeteksi notifikasi baru
+
+        const Lucide = {
+            createElement: (icon, props={}) => window.LucideReact && window.LucideReact[icon] ? React.createElement(window.LucideReact[icon], props) : null,
+            render: (icon, el, props={}) => { if(el && window.LucideReact && window.LucideReact[icon]) ReactDOM.render(Lucide.createElement(icon, props), el); }
+        };
+
+        // Mock notifikasi jika backend belum mengirimkan
+        const MOCK_NOTIFS = [
+            { id: 1, title: "Pembayaran Diterima", desc: "Pembayaran $1,200 dari Client A.", timestamp: "2025-10-01T10:00:00Z", read: false },
+            { id: 2, title: "Proyek Mendekati Deadline", desc: "Proyek 'Landing Page' akan deadline 3 hari lagi.", timestamp: "2025-09-28T15:30:00Z", read: false }
+        ];
+
+        async function fetchDashboardData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/dashboard`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (response.status === 401) {
+                     localStorage.removeItem('filance-token');
+                     window.location.href = 'login.html';
+                     return;
+                }
+                if (!response.ok) throw new Error('Gagal memuat data dashboard');
+
+                dashboardData = await response.json();
+
+                // jika backend tidak mengembalikan field notifications, coba fetch khusus
+                if (!dashboardData.notifications) {
+                    await fetchNotifications(); // memastikan notifications ada
+                } else {
+                    normalizeNotifications();
+                }
+
+                renderGreeting();
+                renderAiDailyBriefing();
+                renderProjectFocus();
+                renderFinancialTarget();
+                renderOpportunities(); // will render header; actual AI content loaded separately
+                setupAiChat();
+
+                // setelah data dashboard ter-load, load AI widgets
+                loadAIOpportunityAnalysis();
+                loadFinancialInsight();
+                renderNotifications(); // isi notifikasi
+                startNotificationPolling(); // mulai polling notifikasi berkala
+            } catch (error) {
+                console.error("Gagal memuat data dashboard:", error);
+                document.querySelector('main').innerHTML = `<p class="text-red-500 text-center p-8">Gagal memuat data. Coba refresh halaman. Error: ${error.message}</p>`;
+            }
+        }
+
+        // Ambil notifications dari endpoint terpisah, jika tersedia
+        async function fetchNotifications() {
+            try {
+                const resp = await fetch(`${API_BASE_URL}/notifications`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!resp.ok) {
+                    // fallback ke mock
+                    dashboardData.notifications = MOCK_NOTIFS;
+                    normalizeNotifications();
+                    return;
+                }
+                const data = await resp.json();
+                // pastikan bentuk array
+                if (Array.isArray(data)) {
+                    dashboardData.notifications = data.map(n => ({ ...n }));
+                } else if (data.notifications && Array.isArray(data.notifications)) {
+                    dashboardData.notifications = data.notifications.map(n => ({ ...n }));
+                } else {
+                    dashboardData.notifications = MOCK_NOTIFS;
+                }
+                normalizeNotifications();
+            } catch (err) {
+                console.error("Error fetchNotifications:", err);
+                dashboardData.notifications = MOCK_NOTIFS;
+                normalizeNotifications();
+            }
+        }
+
+        function normalizeNotifications() {
+            // pastikan setiap notifikasi punya id, title, desc, timestamp, read
+            dashboardData.notifications = (dashboardData.notifications || []).map((n, idx) => {
+                return {
+                    id: typeof n.id !== 'undefined' ? n.id : (n._id || `mock-${idx}`),
+                    title: n.title || n.title || 'Notifikasi',
+                    desc: n.desc || n.message || n.body || '',
+                    timestamp: n.timestamp || n.createdAt || new Date().toISOString(),
+                    read: !!n.read
+                };
+            });
+            // set snapshot awal
+            lastNotificationsSnapshot = JSON.stringify(dashboardData.notifications.map(n => n.id));
+        }
+
+        const renderNavItems = () => {
+            const navContainer = document.getElementById('sidebar-nav');
+            const navItems = [
+                { icon: 'bxs-dashboard', label: 'Dashboard', href: 'index.html' },
+                { icon: 'bxs-wallet', label: 'Keuangan', href: 'keuangan.html' },
+                { icon: 'bxs-briefcase', label: 'Proyek', href: 'proyek.html' },
+                { icon: 'bxs-report', label: 'Laporan', href: 'laporan.html' }
+            ];
+            const listHTML = navItems.map(item => {
+                const isActive = window.location.pathname.endsWith(item.href);
+                return `<li><a href="${item.href}" class="flex items-center gap-3 px-4 py-3 rounded-lg ${isActive ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-gray-500 hover:bg-gray-100 font-medium'}"><i class='bx ${item.icon} text-xl'></i><span>${item.label}</span></a></li>`;
+            }).join('');
+            
+            const logoutHTML = `<li><a href="#" id="logout-btn" class="flex items-center gap-3 px-4 py-3 rounded-lg text-gray-500 hover:bg-gray-100 font-medium"><i class='bx bx-log-out text-xl'></i><span>Keluar</span></a></li>`;
+            navContainer.innerHTML = `<ul class="py-4 px-2 space-y-2">${listHTML}</ul><div class="mt-auto p-4">${logoutHTML}</div>`;
+            
+            document.getElementById('logout-btn').addEventListener('click', (e) => {
+                e.preventDefault();
+                localStorage.removeItem('filance-token');
+                window.location.href = 'login.html';
+            });
+        };
+            
+        const renderHeaderActions = () => {
+            const container = document.getElementById('header-actions');
+            container.innerHTML = `
+                <button id="notification-btn" class="relative text-gray-500 hover:text-gray-700 p-1.5 rounded-full hover:bg-gray-100">
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
+                  <span id="notif-badge" class="absolute -top-1 -right-1 bg-red-500 text-white text-xs font-semibold rounded-full px-1.5 py-0.5 hidden"></span>
+                </button>
+                <a href="akun.html" class="text-gray-500 hover:text-gray-700 p-1.5 rounded-full hover:bg-gray-100">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+                </a>`;
+
+            // Notification button action
+            const notifBtn = container.querySelector('#notification-btn');
+            notifBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const popup = document.getElementById('notification-popup');
+                popup.classList.toggle('open');
+                renderNotifications();
+            });
+
+            // close notif if click outside
+            document.addEventListener('click', (e) => {
+                const popup = document.getElementById('notification-popup');
+                const btn = document.getElementById('notification-btn');
+                if (!popup.contains(e.target) && (!btn || !btn.contains(e.target))) {
+                    popup.classList.remove('open');
+                }
+            });
+
+            // notif close btn
+            document.getElementById('notif-close-btn').addEventListener('click', (e) => {
+                e.stopPropagation();
+                document.getElementById('notification-popup').classList.remove('open');
+            });
+
+            // mark all read handler
+            document.getElementById('mark-all-read-btn').addEventListener('click', async (e) => {
+                e.stopPropagation();
+                await markAllNotificationsRead();
+            });
+        };
+            
+        const renderGreeting = () => {
+            const hour = new Date().getHours();
+            let greeting = "Selamat Datang";
+            if (hour < 12) greeting = "Selamat Pagi";
+            else if (hour < 18) greeting = "Selamat Siang";
+            else greeting = "Selamat Malam";
+            document.getElementById('greeting-container').innerHTML = `<h1 class="text-2xl font-bold">${greeting}, ${dashboardData.user.name}!</h1>`;
+        };
+
+        const renderAiDailyBriefing = () => {
+            const container = document.getElementById('ai-daily-briefing-card');
+            const urgentProject = dashboardData.projects && dashboardData.projects[0];
+            const firstIncompleteTask = dashboardData.tasks && dashboardData.tasks[0];
+            let points = [];
+            
+            if (urgentProject) points.push({ id: `proj-${urgentProject._id}`, type: 'project', icon: 'Rocket', text: `Prioritas utama: Selesaikan <strong>${urgentProject.title}</strong>.` });
+            if (firstIncompleteTask) points.push({ id: firstIncompleteTask._id, type: 'task', icon: 'AlertTriangle', text: `Tindakan penting: Jangan lupa untuk <strong>${firstIncompleteTask.text.toLowerCase()}</strong>.` });
+            
+            const progressPercentage = dashboardData.financials ? (dashboardData.financials.currentRevenue / dashboardData.financials.monthlyTarget) * 100 : 0;
+            points.push({ id: 'finance-summary', type: 'info', icon: 'TrendingUp', text: `Secara finansial, Anda sudah mencapai <strong>${Math.round(progressPercentage)}%</strong> dari target bulanan.` });
+
+            const pointsHTML = points.map((point, index) => {
+                const task = (dashboardData.tasks || []).find(t => t._id === point.id);
+                const isCompleted = task ? task.completed : false;
+                const buttonHTML = point.type === 'task' ? `<button data-task-id="${point.id}" class="complete-task-btn p-1.5 border rounded-full ${isCompleted ? 'bg-green-100 text-green-600 border-green-200' : 'text-gray-400 hover:bg-gray-100'}"><span id="task-check-${index}"></span></button>` : '';
+                return `<div class="briefing-item flex items-start justify-between gap-4 ${isCompleted ? 'completed' : ''}">${buttonHTML || '<div></div>'}
+                    <div class="flex-1 flex items-start gap-4">
+                        <span id="brief-icon-${index}" class="w-5 h-5 ${isCompleted ? 'text-gray-400' : 'text-blue-600'} mt-0.5"></span>
+                        <p class="text-sm text-gray-700">${point.text}</p>
+                    </div>
+                </div>`;
+            }).join('<hr class="my-3 border-dashed">');
+            
+            container.innerHTML = `<div class="flex items-center gap-2"><span id="briefing-icon"></span><h3 class="text-lg font-bold">Briefing Pagi dari Asisten AI</h3></div><div class="mt-4 space-y-3">${pointsHTML}</div>`;
+            
+            Lucide.render('Coffee', document.getElementById('briefing-icon'), {className: 'w-5 h-5 text-gray-400'});
+            points.forEach((p, i) => {
+                Lucide.render(p.icon, document.getElementById(`brief-icon-${i}`));
+                if(p.type === 'task') Lucide.render('Check', document.getElementById(`task-check-${i}`), {className: 'w-4 h-4'});
+            });
+            
+            document.querySelectorAll('.complete-task-btn').forEach(btn => {
+                btn.onclick = async (e) => {
+                    const taskId = e.currentTarget.dataset.taskId;
+                    const task = dashboardData.tasks.find(t => t._id === taskId);
+                    if (!task) return;
+                    try {
+                        await fetch(`${API_BASE_URL}/tasks/${taskId}`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                            body: JSON.stringify({ completed: !task.completed })
+                        });
+                        await fetchDashboardData(); // Muat ulang semua data agar tampilan update
+                    } catch (error) {
+                        console.error('Gagal update tugas:', error);
+                        alert('Gagal memperbarui status tugas.');
+                    }
+                };
+            });
+        };
+
+        const renderFinancialTarget = () => {
+            const container = document.getElementById('financial-target-card');
+            const { monthlyTarget = 10000, currentRevenue = 0, upcomingPayments = [] } = dashboardData.financials || {};
+            const progressPercentage = Math.min((currentRevenue / monthlyTarget) * 100, 100);
+            const needed = Math.max(monthlyTarget - currentRevenue, 0);
+
+            container.innerHTML = `
+                <div class="flex items-center gap-2"><span id="financial-target-icon"></span><h3 class="text-lg font-bold">Progres Target Bulanan</h3></div>
+                <div class="mt-4">
+                    <div class="flex justify-between items-baseline">
+                        <p class="text-3xl font-bold">$${currentRevenue.toLocaleString()}</p>
+                        <p class="text-sm text-gray-500">/ $${monthlyTarget.toLocaleString()}</p>
+                    </div>
+                    <div class="progress-bar-bg mt-2">
+                        <div class="progress-bar-fill bg-green-500" style="width: 0%"></div>
+                    </div>
+                    <div class="mt-4 p-3 bg-gray-50 rounded-lg">
+                        <p class="text-sm text-center text-gray-600">Anda perlu <strong>$${needed.toLocaleString()}</strong> lagi untuk mencapai target.</p>
+                        <div id="ai-insight-box" class="text-sm text-gray-700 italic mt-2 text-left">
+                          Memuat insight AI...
+                        </div>
+                        <div class="mt-3 text-center">
+                          <button id="ai-finance-btn" class="px-3 py-2 text-sm font-semibold text-blue-600 rounded-md border border-blue-100 hover:bg-blue-50">Lihat strategi AI</button>
+                        </div>
+                    </div>
+                </div>`;
+
+            Lucide.render('Goal', document.getElementById('financial-target-icon'), { className: 'w-5 h-5 text-gray-400' });
+
+            setTimeout(() => {
+                const bar = container.querySelector('.progress-bar-fill');
+                if (bar) bar.style.width = `${progressPercentage}%`;
+            }, 100);
+
+            // Pasang event handler (pastikan elemen ada)
+            const aiFinanceBtn = document.getElementById('ai-finance-btn');
+            if (aiFinanceBtn) aiFinanceBtn.addEventListener('click', getAiFinancialStrategy);
+        };
+        
+        // FUNGSI: Untuk memanggil AI strategi finansial (mencoba dua endpoint kalau perlu)
+        async function getAiFinancialStrategy() {
+            const modal = document.getElementById('ai-strategy-modal');
+            const contentEl = document.getElementById('ai-strategy-content');
+            modal.classList.add('open');
+            contentEl.innerHTML = '<p class="text-gray-500">AI sedang menyusun strategi untuk Anda...</p>';
+
+            const payload = { financials: dashboardData.financials, projects: dashboardData.projects };
+            try {
+                // Coba endpoint 'financial-strategy' dulu, fallback ke 'strategy'
+                let response = await fetch(`${API_BASE_URL}/ai/financial-strategy`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    response = await fetch(`${API_BASE_URL}/ai/strategy`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                        body: JSON.stringify(payload)
+                    });
+                }
+                if (!response.ok) throw new Error("Gagal mendapatkan strategi AI");
+                const data = await response.json();
+                contentEl.innerHTML = data.strategy || data.analysis || (typeof data === 'string' ? data : JSON.stringify(data));
+            } catch (error) {
+                console.error("AI Strategy Error:", error);
+                contentEl.innerHTML = `<p class="text-red-500">${error.message}</p>`;
+            }
+        }
+
+        const renderProjectFocus = () => {
+            const container = document.getElementById('project-focus-card');
+            const priorityProjects = dashboardData.projects || [];
+            const statusStyles = {
+                kritis: { text: 'Kritis', bg: 'bg-red-100', textColor: 'text-red-700', bar: 'bg-red-500' },
+                berisiko: { text: 'Berisiko', bg: 'bg-yellow-100', textColor: 'text-yellow-700', bar: 'bg-yellow-500' },
+                aktif: { text: 'Aktif', bg: 'bg-blue-100', textColor: 'text-blue-700', bar: 'bg-blue-500' }
+            };
+
+            const projectsHTML = priorityProjects.map(p => {
+                const daysLeft = (new Date(p.deadline) - new Date()) / (1000 * 3600 * 24);
+                let status = 'aktif';
+                if (daysLeft < 7) status = 'kritis';
+                else if (daysLeft < 14) status = 'berisiko';
+                
+                return `
+                <div class="border rounded-lg p-4">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="font-semibold">${p.title}</p>
+                            <p class="text-sm text-gray-500">${p.client}</p>
+                        </div>
+                        <span class="text-xs font-semibold px-3 py-1 ${statusStyles[status].bg} ${statusStyles[status].textColor} rounded-full capitalize">${statusStyles[status].text}</span>
+                    </div>
+                    <div class="flex justify-between items-center text-sm text-gray-500 mt-4 mb-1">
+                        <span>Progress: ${p.progress || 0}%</span>
+                        <span>Sisa Waktu: ${Math.ceil(daysLeft)} hari</span>
+                    </div>
+                    <div class="progress-bar-bg">
+                        <div class="progress-bar-fill ${statusStyles[status].bar}" style="width: ${p.progress || 0}%"></div>
+                    </div>
+                </div>`;
+            }).join('');
+
+            container.innerHTML = `<div class="flex items-center gap-2"><span id="project-focus-icon"></span><h3 class="text-lg font-bold">Fokus Proyek Mendesak</h3></div><div class="mt-4 space-y-4">${priorityProjects.length > 0 ? projectsHTML : '<p class="text-sm text-gray-500">Tidak ada proyek yang butuh perhatian khusus saat ini. Kerja bagus!</p>'}</div>`;
+            Lucide.render('Target', document.getElementById('project-focus-icon'), { className: 'w-5 h-5 text-gray-400' });
+        };
+
+        const renderOpportunities = () => {
+            // bagian header/icon sudah ada di markup awal; hanya render ikon
+            Lucide.render('Search', document.getElementById('search-icon'), {className: 'w-5 h-5 text-gray-400'});
+        };
+
+        // Setup chat widget: mengirim ke /api/ai/chat
+        const setupAiChat = () => {
+            const toggleBtn = document.getElementById('ai-chat-toggle');
+            const chatWindow = document.getElementById('ai-chat-window');
+            const chatForm = document.getElementById('ai-chat-form');
+            const chatInput = document.getElementById('ai-chat-input');
+            const chatBody = document.getElementById('ai-chat-body');
+            
+            const addMessage = (text, sender) => {
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `p-2.5 rounded-lg max-w-xs text-sm ${sender === 'user' ? 'bg-blue-600 text-white ml-auto' : 'bg-gray-200 text-gray-800 mr-auto'}`;
+                msgDiv.innerHTML = text;
+                chatBody.appendChild(msgDiv);
+                chatBody.scrollTop = chatBody.scrollHeight;
+            };
+
+            Lucide.render('Bot', document.getElementById('chat-icon-container'));
+            Lucide.render('Bot', document.getElementById('chat-header-icon'));
+            
+            if (chatBody.children.length === 0) {
+                addMessage("Halo! Ada yang bisa saya bantu terkait data di dashboard Anda?", "ai");
+            }
+
+            toggleBtn.onclick = () => { 
+                chatWindow.classList.toggle('open');
+                Lucide.render(chatWindow.classList.contains('open') ? 'X' : 'Bot', document.getElementById('chat-icon-container'));
+            };
+            
+            chatForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const userMessage = chatInput.value.trim();
+                if (!userMessage) return;
+
+                addMessage(userMessage, "user");
+                chatInput.value = '';
+                addMessage("<i>AI sedang berpikir...</i>", "ai");
+
+                try {
+                    const response = await fetch(`${API_BASE_URL}/ai/chat`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                        body: JSON.stringify({
+                            message: userMessage,
+                            financialData: dashboardData.financials || {}
+                        })
+                    });
+                    if (!response.ok) throw new Error("Gagal mendapat balasan dari AI");
+                    
+                    const data = await response.json();
+                    const lastMessage = chatBody.lastElementChild;
+                    lastMessage.innerHTML = data.reply || data.message || JSON.stringify(data);
+                } catch (error) {
+                    console.error("AI Chat Error:", error);
+                    const lastMessage = chatBody.lastElementChild;
+                    lastMessage.innerHTML = "Maaf, terjadi kesalahan saat menghubungi AI.";
+                }
+            });
+        };
+        
+        // ==== AI Widgets: Opportunity & Financial Insight ====
+        const opportunityExample = {
+            title: "Proyek Website Portfolio untuk Startup",
+            company: "TechNova"
+        };
+
+        const userProfileExample = {
+            specialization: "Frontend Developer"
+        };
+
+        async function loadAIOpportunityAnalysis() {
+            const box = document.getElementById("ai-opportunity-box");
+            box.innerHTML = '<p class="text-gray-500 text-sm">Memuat analisis AI...</p>';
+            try {
+                // coba beberapa kemungkinan endpoint (fallback)
+                let response = await fetch(`${API_BASE_URL}/ai/opportunity`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+                    body: JSON.stringify({ opportunity: opportunityExample, userProfile: userProfileExample })
+                });
+                if (!response.ok) {
+                    response = await fetch(`${API_BASE_URL}/ai/opportunity-analysis`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+                        body: JSON.stringify({ opportunity: opportunityExample, userProfile: userProfileExample })
+                    });
+                }
+                if (!response.ok) {
+                    box.innerHTML = `<p class="text-red-500">AI tidak tersedia (endpoint tidak ditemukan).</p>`;
+                    return;
+                }
+                const data = await response.json();
+                // tampilkan respons yang paling mungkin: data.analysis atau data.analysisHtml or data
+                const html = data.analysis || data.analysisHtml || data.result || JSON.stringify(data);
+                box.innerHTML = `<h4 class="font-semibold text-gray-800">Analisis Peluang AI</h4><div class="text-gray-700 text-sm mt-2">${html}</div>`;
+            } catch (err) {
+                console.error("AI Opportunity Error:", err);
+                box.innerHTML = "<p class='text-red-500'>Gagal terhubung ke server AI.</p>";
+            }
+        }
+
+        const transactions = [
+            { name: "Project A", amount: 1000 },
+            { name: "Project B", amount: 500 },
+            { name: "Project C", amount: 2000 }
+        ];
+
+        async function loadFinancialInsight() {
+            const box = document.getElementById("ai-insight-box");
+            box.innerHTML = 'Memuat insight AI...';
+            try {
+                const response = await fetch(`${API_BASE_URL}/ai/financial-insight`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ transactions })
+                });
+
+                if (!response.ok) {
+                    box.innerHTML = `<p class="text-red-500">Gagal memuat insight AI.</p>`;
+                    return;
+                }
+                const data = await response.json();
+                if (data.insights && Array.isArray(data.insights)) {
+                    const listItems = data.insights.map(i => `<li>${i.text || i}</li>`).join("");
+                    box.innerHTML = `<strong>AI Insight:</strong><ul class="list-disc ml-5 text-gray-700 mt-1">${listItems}</ul>`;
+                } else {
+                    // jika respons berupa string/narasi
+                    const html = data.insights || data.result || data.message || JSON.stringify(data);
+                    box.innerHTML = `<div class="text-gray-700 text-sm">${html}</div>`;
+                }
+            } catch (err) {
+                console.error("AI Insight Error:", err);
+                box.innerHTML = "<p class='text-red-500'>Tidak dapat terhubung ke server AI.</p>";
+            }
+        }
+
+        // ==== Notifications ====
+        function timeAgo(date) {
+            try {
+                const seconds = Math.floor((new Date() - new Date(date)) / 1000);
+                let interval = seconds / 86400; if (interval > 1) return Math.floor(interval) + " hari lalu";
+                interval = seconds / 3600; if (interval > 1) return Math.floor(interval) + " jam lalu";
+                interval = seconds / 60; if (interval > 1) return Math.floor(interval) + " menit lalu";
+                return "Baru saja";
+            } catch { return ""; }
+        }
+
+        function updateNotifBadge() {
+            const badge = document.getElementById('notif-badge');
+            const unreadCount = (dashboardData && dashboardData.notifications) ? dashboardData.notifications.filter(n => !n.read).length : 0;
+            if (unreadCount > 0) {
+                badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function renderNotifications() {
+            const listContainer = document.getElementById('notification-list');
+            const notifs = (dashboardData && dashboardData.notifications) ? dashboardData.notifications : MOCK_NOTIFS;
+            updateNotifBadge();
+
+            listContainer.innerHTML = notifs.map(n => {
+                const cls = n.read ? 'notif-item read' : 'notif-item unread';
+                const checkedClass = n.read ? 'checked' : '';
+                const checkedAttr = n.read ? 'aria-checked="true"' : 'aria-checked="false"';
+                return `
+                <div class="${cls}" data-id="${n.id}" role="article" aria-labelledby="notif-title-${n.id}">
+                    <div style="flex-shrink:0;width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center">
+                        <div class="notif-checkbox ${checkedClass}" data-id="${n.id}" title="${n.read ? 'Sudah dibaca' : 'Belum dibaca'}" ${checkedAttr}>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M20 6L9 17l-5-5"></path></svg>
+                        </div>
+                    </div>
+                    <div style="flex:1;">
+                        <div id="notif-title-${n.id}" class="notif-title">${n.title}</div>
+                        <div class="notif-desc">${n.desc}</div>
+                        <div class="small-time">${timeAgo(n.timestamp)}</div>
+                    </div>
+                    <div class="notif-actions">
+                        <button class="btn-mark-read text-xs px-2 py-1 rounded-md bg-gray-50 hover:bg-gray-100" data-id="${n.id}">${n.read ? 'Batal baca' : 'Tandai dibaca'}</button>
+                    </div>
+                </div>
+            `;
+            }).join('');
+
+            // pasang event handler checkbox & tombol
+            document.querySelectorAll('.notif-checkbox').forEach(el => {
+                el.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const id = el.dataset.id;
+                    const currentlyRead = el.classList.contains('checked');
+                    await updateNotificationStatus(id, !currentlyRead);
+                });
+            });
+
+            document.querySelectorAll('.btn-mark-read').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const id = btn.dataset.id;
+                    const notif = (dashboardData.notifications || []).find(x => String(x.id) === String(id));
+                    if (!notif) return;
+                    await updateNotificationStatus(id, !notif.read);
+                });
+            });
+
+            // jika user klik body notifikasi, bisa membuka detail (optional) — di sini hanya menandai sudah dibaca dan menutup popup
+            document.querySelectorAll('#notification-list .notif-item').forEach(card => {
+                card.addEventListener('click', async (e) => {
+                    const id = card.dataset.id;
+                    const notif = (dashboardData.notifications || []).find(x => String(x.id) === String(id));
+                    // tandai sebagai dibaca jika belum
+                    if (notif && !notif.read) {
+                        await updateNotificationStatus(id, true);
+                    }
+                    // bisa tambahkan logic membuka modal/detail jika ingin
+                });
+            });
+        }
+
+        // Mengirim PUT ke /api/notifications/:id sesuai format yang diberikan pengguna
+        async function updateNotificationStatus(id, readState) {
+            // Optimistic UI update
+            const idx = (dashboardData.notifications || []).findIndex(n => String(n.id) === String(id));
+            if (idx === -1) return;
+            dashboardData.notifications[idx].read = !!readState;
+            renderNotifications();
+
+            try {
+                const resp = await fetch(`${API_BASE_URL}/notifications/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ read: !!readState })
+                });
+                if (!resp.ok) {
+                    // jika gagal, rollback perubahan UI
+                    console.warn('Update notification API gagal, rollback UI');
+                    dashboardData.notifications[idx].read = !readState;
+                    renderNotifications();
+                } else {
+                    // sukses: update snapshot
+                    lastNotificationsSnapshot = JSON.stringify(dashboardData.notifications.map(n => n.id));
+                    updateNotifBadge();
+                }
+            } catch (err) {
+                console.error("Gagal update status notifikasi:", err);
+                dashboardData.notifications[idx].read = !readState;
+                renderNotifications();
+            }
+        }
+
+        async function markAllNotificationsRead() {
+            const notifs = dashboardData.notifications || [];
+            const unread = notifs.filter(n => !n.read);
+            if (unread.length === 0) return;
+            // Optimistic UI: tandai semua read
+            dashboardData.notifications.forEach(n => n.read = true);
+            renderNotifications();
+
+            try {
+                // lakukan paralel PUT untuk tiap notifikasi (backend harus mendukung)
+                await Promise.all(unread.map(n => fetch(`${API_BASE_URL}/notifications/${n.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ read: true })
+                })));
+                updateNotifBadge();
+            } catch (err) {
+                console.error('Gagal tandai semua dibaca:', err);
+                // rollback sebagian (paling aman: refetch notifs)
+                await fetchNotifications();
+                renderNotifications();
+            }
+        }
+
+        // Polling notifikasi berkala untuk mode "bergulir" (rolling)
+        let pollingInterval = null;
+        function startNotificationPolling() {
+            // untuk pertama kali, pastikan snapshot terisi
+            lastNotificationsSnapshot = JSON.stringify((dashboardData.notifications || []).map(n => n.id));
+            // set poll interval 30s
+            if (pollingInterval) clearInterval(pollingInterval);
+            pollingInterval = setInterval(checkForNewNotifications, 30000);
+        }
+
+        async function checkForNewNotifications() {
+            try {
+                const resp = await fetch(`${API_BASE_URL}/notifications`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!resp.ok) {
+                    // jika endpoint error, jangan ganggu UX
+                    return;
+                }
+                const data = await resp.json();
+                const fetched = Array.isArray(data) ? data : (data.notifications && Array.isArray(data.notifications) ? data.notifications : []);
+                const normalized = fetched.map(n => ({
+                    id: typeof n.id !== 'undefined' ? n.id : (n._id || n.id),
+                    title: n.title || n.title || 'Notifikasi',
+                    desc: n.desc || n.message || n.body || '',
+                    timestamp: n.timestamp || n.createdAt || new Date().toISOString(),
+                    read: !!n.read
+                }));
+                // bandingkan id untuk mendeteksi notifikasi baru
+                const fetchedIds = normalized.map(n => n.id);
+                const prevIds = JSON.parse(lastNotificationsSnapshot || '[]');
+                const newIds = fetchedIds.filter(id => !prevIds.includes(id));
+                if (newIds.length > 0) {
+                    // update dashboardData.notifications: tambahkan notifikasi baru di depan (rolling)
+                    const newNotifs = normalized.filter(n => newIds.includes(n.id));
+                    dashboardData.notifications = [...newNotifs, ...(dashboardData.notifications || []).filter(n => !newIds.includes(n.id))];
+                    renderNotifications();
+                    // tampilkan toast untuk setiap notifikasi baru (yang belum terbaca)
+                    newNotifs.filter(n => !n.read).forEach(n => showRollingNotification(n));
+                } else {
+                    // update read state jika ada perubahan pada existing notifications
+                    // kita update dashboardData.notifications dari normalized untuk keep in sync
+                    const mapById = normalized.reduce((acc, cur) => { acc[String(cur.id)] = cur; return acc; }, {});
+                    const current = (dashboardData.notifications || []).map(n => mapById[String(n.id)] ? mapById[String(n.id)] : n);
+                    dashboardData.notifications = current;
+                    renderNotifications();
+                }
+                lastNotificationsSnapshot = JSON.stringify((dashboardData.notifications || []).map(n => n.id));
+            } catch (err) {
+                console.error("Error polling notifications:", err);
+            }
+        }
+
+        function showRollingNotification(n) {
+            const container = document.getElementById('notif-toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'notif-toast';
+            toast.innerHTML = `
+                <div style="flex-shrink:0;width:40px;height:40px;border-radius:8px;background:#EFF6FF;display:flex;align-items:center;justify-content:center">
+                    <svg class="w-5 h-5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 00-4-5.659V5a2 2 0 10-4 0v.341"></path></svg>
+                </div>
+                <div style="flex:1;">
+                    <div style="font-weight:600">${n.title}</div>
+                    <div style="font-size:13px;color:#6B7280;margin-top:4px;">${n.desc}</div>
+                    <div class="small-time">${timeAgo(n.timestamp)}</div>
+                </div>
+            `;
+            container.prepend(toast);
+            // show animation
+            setTimeout(() => toast.classList.add('show'), 50);
+            // auto-hide after 6s
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 400);
+            }, 6000);
+            // jika user klik toast -> buka popup notifikasi & tandai dibaca
+            toast.addEventListener('click', async () => {
+                document.getElementById('notification-popup').classList.add('open');
+                renderNotifications();
+                // optionally mark as read when clicked
+                if (!n.read) {
+                    await updateNotificationStatus(n.id, true);
+                }
+            });
+        }
+
+        // Inisialisasi
+        renderNavItems();
+        renderHeaderActions();
+        fetchDashboardData();
+
+        // Tutup modal strategy
+        document.querySelector('.close-ai-modal-btn').addEventListener('click', () => {
+            document.getElementById('ai-strategy-modal').classList.remove('open');
+        });
+
+        // Before unload -- clear polling
+        window.addEventListener('beforeunload', () => {
+            if (pollingInterval) clearInterval(pollingInterval);
+        });
+
+    });
+    </script>
+</body>
+</html>
